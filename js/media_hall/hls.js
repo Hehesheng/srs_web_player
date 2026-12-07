@@ -130,11 +130,15 @@ export function attachHls(video, url, { onError, onEvent, startAt = 0 } = {}) {
         liveMaxLatencyDurationCount: 8,
         // How far ahead of the playhead the player keeps loading.  Measured on
         // the real source: the plateau sits one fragment above this number, so
-        // 58 is what a "60 s ahead" readout actually comes from.  The price is
-        // that much video in memory per viewer (about 43 MB at 6 Mbps), thrown
-        // away whenever the host seeks or the transcode restarts.
-        maxBufferLength: 58,
-        maxMaxBufferLength: 60,
+        // 118 is what a "120 s ahead" readout actually comes from.  hls.js also
+        // caps this by bytes -- maxBufferSize / bitrate, 60 s at the default
+        // 60 MB and 8 Mbps -- so the byte cap is raised to let the time cap
+        // govern.  The price is that much video held per viewer (about 120 MB
+        // at 8 Mbps), thrown away whenever the host seeks or the transcode
+        // restarts.
+        maxBufferLength: 118,
+        maxMaxBufferLength: 120,
+        maxBufferSize: 160_000_000,
         manifestLoadingTimeOut: 20000,
         manifestLoadingMaxRetry: 4,
         levelLoadingTimeOut: 20000,
