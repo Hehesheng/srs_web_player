@@ -744,10 +744,11 @@ function roomMediaEpoch() {
 
 // Ask the server to restart the transcode at `position`.  The restart bumps the
 // epoch, and followHostStream() picks the new stream up from there; repeated
-// calls are cheap because the server keeps only the last target.
+// calls are cheap because the server keeps only the last target.  Resolves to
+// true when the request was accepted, false when it failed (and was toasted).
 async function requestHlsSeek(position) {
     const session = state.room;
-    if (!session || !state.host) return;
+    if (!session || !state.host) return false;
     const duration = state.host.effectiveDuration();
     let target = Math.max(0, Number(position) || 0);
     if (duration > 1) target = Math.min(target, duration - 1);
@@ -757,8 +758,10 @@ async function requestHlsSeek(position) {
             headers: { "X-Host-Token": session.host_token },
             body: { position: target },
         });
+        return true;
     } catch (error) {
         toast(error.message || "跳转失败", "error");
+        return false;
     }
 }
 
@@ -2846,6 +2849,11 @@ function wire() {
         const volume = $("host-volume");
         const muteButton = $("btn-host-mute");
         let scrubbing = false;
+        // Where a just-requested seek wants to land, held until the room is on
+        // the new stream.  A restart takes a round trip (plus the debounce and
+        // the encoder's first segment), and all that time the old element still
+        // reports the position the viewer just left.
+        let pendingSeek = null;
         let lastVolume = 1;
 
         const syncIcon = () => {
@@ -2868,18 +2876,34 @@ function wire() {
             };
         };
         const syncTimeline = () => {
-            const { position, duration } = hostClock();
+            const { position: clock, duration } = hostClock();
+            // A seek restarts the transcoder on the server.  Until the room is
+            // on the new stream the element keeps reporting the old position,
+            // which would snap the bar back to where the viewer just left --
+            // so hold the requested point until the room moves to a new epoch,
+            // the clock lands there, or the request gives up.
+            let position = clock;
+            if (pendingSeek) {
+                const landed = Math.abs((clock || 0) - pendingSeek.target) <= 2;
+                const restarted = roomMediaEpoch() !== pendingSeek.epoch;
+                if (landed || restarted || performance.now() > pendingSeek.until) {
+                    pendingSeek = null;
+                } else {
+                    position = pendingSeek.target;
+                }
+            }
             seek.max = String(duration || 0);
             if (!scrubbing) seek.value = String(position || 0);
             const shown = scrubbing ? Number(seek.value) || 0 : position || 0;
             $("host-current").textContent = fmtTime(shown);
             $("host-duration").textContent = fmtTime(duration);
             // 预读区画在已播区下面：一条进度条就能看出播到哪、缓冲到哪。
+            // 拖动期间旧流的缓冲区马上作废，先不画，免得灰条冲在前面误导人。
             const host = state.host;
             const buffered = host && typeof host.bufferedTime === "function" ? host.bufferedTime() : 0;
             const percent = (value) => (duration > 0 ? Math.min(100, Math.max(0, (value / duration) * 100)) : 0);
             $("host-progress-fill").style.width = `${percent(shown).toFixed(2)}%`;
-            $("host-buffer-fill").style.width = `${percent(Math.max(shown, buffered)).toFixed(2)}%`;
+            $("host-buffer-fill").style.width = `${percent(pendingSeek ? shown : Math.max(shown, buffered)).toFixed(2)}%`;
         };
 
         $("host-error-close")?.addEventListener("click", () => hideHostError());
@@ -2900,10 +2924,26 @@ function wire() {
             if (!state.host) return;
             if (state.host.isHls) {
                 // A transcoded stream cannot be scrubbed locally: the server
-                // restarts it at the new position and everyone follows.
-                requestHlsSeek(target);
+                // restarts it at the new position and everyone follows.  Show
+                // the requested point right away; syncTimeline() holds it until
+                // the room actually moves to the restarted stream.
+                const duration = state.host.effectiveDuration();
+                const wanted = duration > 1 ? Math.min(target, duration - 1) : target;
+                pendingSeek = {
+                    target: wanted,
+                    epoch: roomMediaEpoch(),
+                    until: performance.now() + 20000,
+                };
+                requestHlsSeek(wanted).then((accepted) => {
+                    if (!accepted && pendingSeek && pendingSeek.target === wanted) {
+                        pendingSeek = null;
+                        syncTimeline();
+                    }
+                });
+                syncTimeline();
                 return;
             }
+            pendingSeek = null;
             try {
                 video.currentTime = target;
             } catch {
