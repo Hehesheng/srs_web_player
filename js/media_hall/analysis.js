@@ -30,7 +30,7 @@ function withAlpha(hex, alpha) {
 }
 
 /** 一条一分钟的曲线：进点、自适应纵轴、画网格 + 面积 + 线 + 末点。 */
-class Sparkline {
+export class Sparkline {
     constructor(canvas, { color, kind }) {
         this.canvas = canvas;
         this.color = color || "#38bdf8";

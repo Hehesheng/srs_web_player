@@ -3,7 +3,7 @@
  * switching and the small amount of chrome around the two player modes.
  */
 
-import { AnalysisPanel } from "./analysis.js";
+import { AnalysisPanel, Sparkline } from "./analysis.js";
 import { hlsAttached } from "./hls.js";
 import { HostController } from "./host.js";
 import { JellyfinPicker } from "./jellyfin.js";
@@ -2905,6 +2905,36 @@ function wire() {
             $("host-progress-fill").style.width = `${percent(shown).toFixed(2)}%`;
             $("host-buffer-fill").style.width = `${percent(pendingSeek ? shown : Math.max(shown, buffered)).toFixed(2)}%`;
         };
+
+        // 房主本机的前向缓存曲线。成员端「实时分析」里是同一条；房主没有分析
+        // 面板，所以把这条放进成员卡右侧——缓存掉到几秒，下一片就随时可能接
+        // 不上，这件事要在卡顿之前看见。
+        const bufferCanvas = $("host-buffer-chart");
+        const bufferChart = bufferCanvas ? new Sparkline(bufferCanvas, { color: "#34d399", kind: "buffer" }) : null;
+        const bufferNow = $("host-buffer-now");
+        const bufferRange = $("host-buffer-range");
+        let lastBufferSampleAt = 0;
+        const sampleBuffer = () => {
+            if (!bufferChart || !state.host) return;
+            // 跳转期间旧流的缓冲区马上作废，那不是真实读数。
+            if (pendingSeek) return;
+            const { position, duration } = hostClock();
+            if (!duration) return;
+            const now = performance.now();
+            if (now - lastBufferSampleAt < 1000) return;
+            lastBufferSampleAt = now;
+            const buffered = typeof state.host.bufferedTime === "function" ? state.host.bufferedTime() : 0;
+            if (!bufferChart.push(Math.max(0, buffered - position))) return;
+            const values = bufferChart.values;
+            const last = values[values.length - 1];
+            if (bufferNow) bufferNow.textContent = `${last.toFixed(1)}s`;
+            if (bufferRange) {
+                bufferRange.textContent = `${Math.min(...values).toFixed(1)} ~ ${Math.max(...values).toFixed(1)}s`;
+            }
+            bufferChart.draw();
+        };
+        // 暂停时 timeupdate 不再来，所以靠定时器每秒取一拍。
+        window.setInterval(sampleBuffer, 1000);
 
         $("host-error-close")?.addEventListener("click", () => hideHostError());
 

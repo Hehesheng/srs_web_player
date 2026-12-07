@@ -388,16 +388,34 @@
             </div>
 
             <div class="wide-hide mt-5 glass-card rounded-2xl p-5">
-                <div class="mb-3 flex items-center justify-between gap-3">
-                    <div class="flex items-baseline gap-2">
-                        <h2 class="text-[11px] font-bold uppercase tracking-[0.2em] text-slate-500">成员</h2>
-                        <span id="host-member-count" class="text-sm font-bold text-slate-200">0</span>
+                <div class="flex flex-col gap-4 lg:flex-row lg:items-stretch">
+                    <div class="min-w-0 flex-1">
+                        <div class="mb-3 flex items-center justify-between gap-3">
+                            <div class="flex items-baseline gap-2">
+                                <h2 class="text-[11px] font-bold uppercase tracking-[0.2em] text-slate-500">成员</h2>
+                                <span id="host-member-count" class="text-sm font-bold text-slate-200">0</span>
+                            </div>
+                            <span id="host-status" class="rounded-full bg-slate-800/80 px-3 py-1 text-[10px] font-bold text-slate-400">等待连接</span>
+                        </div>
+                        <ul id="host-members" class="custom-scrollbar max-h-60 space-y-2 overflow-y-auto text-sm text-slate-400">
+                            <li class="text-xs italic text-slate-600">还没有成员加入</li>
+                        </ul>
                     </div>
-                    <span id="host-status" class="rounded-full bg-slate-800/80 px-3 py-1 text-[10px] font-bold text-slate-400">等待连接</span>
+                    <!-- 房主本机的前向缓存：成员端「实时分析」里是同一条曲线。缓存
+                         掉到几秒，下一片就随时可能接不上，这件事要在卡顿之前看见。 -->
+                    <div class="w-full shrink-0 rounded-2xl border border-emerald-500/20 bg-gradient-to-br from-slate-900/60 to-slate-800/40 p-3 lg:w-80">
+                        <div class="mb-1 flex items-center gap-2">
+                            <span class="h-1.5 w-1.5 shrink-0 animate-pulse rounded-full bg-emerald-400"></span>
+                            <span class="truncate text-[10px] font-bold uppercase tracking-widest text-emerald-300">前向缓存</span>
+                            <span id="host-buffer-now" class="ml-auto shrink-0 font-mono text-[10px] text-slate-300">--</span>
+                        </div>
+                        <canvas id="host-buffer-chart" class="h-20 w-full" role="img" aria-label="房主本机前向缓存曲线"></canvas>
+                        <div class="mt-1 flex items-center justify-between gap-2 font-mono text-[9px] text-slate-600">
+                            <span class="shrink-0">60 秒</span>
+                            <span id="host-buffer-range" class="min-w-0 truncate"></span>
+                        </div>
+                    </div>
                 </div>
-                <ul id="host-members" class="custom-scrollbar max-h-60 space-y-2 overflow-y-auto text-sm text-slate-400">
-                    <li class="text-xs italic text-slate-600">还没有成员加入</li>
-                </ul>
             </div>
 
             <div class="wide-hide mt-5 glass-card rounded-2xl p-5">
